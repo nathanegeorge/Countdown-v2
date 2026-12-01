@@ -89,5 +89,5 @@ for repo in "${REPOS[@]}"; do
 	echo "Published https://github.com/$repo/releases/tag/$TAG"
 done
 
-git fetch -q --all --tags
+git tag "$TAG"   # each release above tagged this same commit on GitHub
 echo "== Released $VERSION. Run ./build.sh install to install it on this Mac."
