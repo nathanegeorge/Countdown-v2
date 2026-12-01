@@ -66,6 +66,38 @@ checkLayout("long finished message") { $0.date = Date().addingTimeInterval(-60);
 checkLayout("very long finished message") { $0.date = Date().addingTimeInterval(-60); $0.finishedMessage = String(repeating: longText + " ", count: 4) }
 checkLayout("32:9 ultra-wide, no seconds, title", width: 5_120, height: 1_440) { $0.showSeconds = false; $0.title = "Launch" }
 checkLayout("System Settings thumbnail", width: 296, height: 168) { $0.title = "Launch" }
+checkLayout("title and finished message with line breaks") {
+	$0.date = Date().addingTimeInterval(-60)
+	$0.title = "Launch\nday"
+	$0.finishedMessage = (1...10).map { "Line \($0)" }.joined(separator: "\n")
+}
+
+// Across a daylight-saving change the numbers should still match the real time left.
+// The date is one day after the next change in Chicago, so exactly one change falls in between.
+do {
+	NSTimeZone.default = TimeZone(identifier: "America/Chicago")!
+	let now = floor(Date().timeIntervalSince1970)
+	let change = TimeZone.current.nextDaylightSavingTimeTransition(after: Date())!.timeIntervalSince1970
+	let seconds = Int(floor(change) - now) + 86_400 + 5
+	let view = makeView(width: 1440, height: 900) { $0.date = Date(timeIntervalSince1970: now + Double(seconds)) }
+	let shown = ["daysView", "hoursView", "minutesView", "secondsView"].map { (child(view, $0) as PlaceView).textLabel.stringValue }
+	let expected = [seconds / 86_400, seconds % 86_400 / 3_600, seconds % 3_600 / 60, seconds % 60].map { String(format: "%02ld", $0) }
+	// A second may tick over between setting the date and drawing it.
+	let earlier = [(seconds - 1) / 86_400, (seconds - 1) % 86_400 / 3_600, (seconds - 1) % 3_600 / 60, (seconds - 1) % 60].map { String(format: "%02ld", $0) }
+	expect(shown == expected || shown == earlier, "across a daylight-saving change", "shows \(shown.joined(separator: " ")), expected \(expected.joined(separator: " "))")
+	NSTimeZone.resetSystemTimeZone()
+	NSTimeZone.default = TimeZone.current
+}
+
+// A saved color the screen saver can't read should fall back to the default, which is
+// also what the options sheet shows, not to white.
+do {
+	let view = makeView(width: 1440, height: 900) { $0.backgroundColorHex = "black" }
+	let background: NSColor = child(view, "backgroundColor")
+	let rgb = background.usingColorSpace(.sRGB)!
+	let isBlack = rgb.redComponent == 0 && rgb.greenComponent == 0 && rgb.blueComponent == 0
+	expect(isBlack, "unreadable saved background color", "drawn as \(String(format: "%.0f %.0f %.0f", rgb.redComponent * 255, rgb.greenComponent * 255, rgb.blueComponent * 255))")
+}
 
 // Turning drift on in a view that is already running should start from the center.
 do {
