@@ -22,6 +22,12 @@ xattr -dr com.apple.quarantine ~/Downloads/Countdown.saver
 
 If you're upgrading from 0.1.0, remove the old version from `~/Library/Screen Savers` first. Both versions use the same identifier, so they can't be installed together. If **Options…** doesn't open after upgrading, log out and back in.
 
+## What's new in 0.2.4
+
+- Countdowns that cross a daylight-saving change are no longer off by one hour. Counting up from a date before the change had the same problem.
+- Titles and finished messages with line breaks show on one line. Before, they could run off the top and bottom of the screen.
+- A saved color the screen saver can't read now falls back to the default, white text on black. Before, it could turn the background white and hide the text.
+
 ## What's new in 0.2.3
 
 - Long titles and finished messages shrink to fit the screen, and very long ones end in "…". Before, they could run off the edge, and could crash the screen saver.
@@ -68,7 +74,7 @@ On Apple Silicon Macs you'll need to set your date again after upgrading from 0.
 ./build.sh check      # also run layout and timing checks; exits 1 if any fail
 ```
 
-Run `./build.sh check` after changing the layout. It renders the screen saver at several screen sizes, with long titles, long messages and large day counts. It fails if any text is cut off or off screen.
+Run `./build.sh check` after changing the layout. It renders the screen saver at several screen sizes, with long titles, long messages and large day counts. It also checks the time across a daylight-saving change. It fails if any text is cut off or off screen, or the time is wrong.
 
 The snapshot tool renders several states and the options sheet to PNG files. It lets you check a design change without installing. It uses its own settings, never your real ones.
 
