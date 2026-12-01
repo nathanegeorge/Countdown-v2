@@ -15,20 +15,81 @@ func expect(_ ok: Bool, _ name: String, _ detail: String) {
 	if !ok { failures += 1 }
 }
 
-func child<T>(_ view: CountdownView, _ name: String) -> T {
-	return Mirror(reflecting: view).children.first { $0.label == name }!.value as! T
+
+// MARK: - Time math, without a screen
+
+/// The display for a date `offset` seconds from a fixed whole-second moment.
+func display(at offset: Double, showSeconds: Bool = true, finishedMessage: String = "") -> CountdownDisplay {
+	let now = Date(timeIntervalSince1970: 1_800_000_000)
+	let settings = Settings(date: now.addingTimeInterval(offset), finishedMessage: finishedMessage, showSeconds: showSeconds)
+	return CountdownDisplay.at(now, settings: settings)
 }
 
+func expectDisplay(_ name: String, _ actual: CountdownDisplay, _ expected: CountdownDisplay) {
+	expect(actual == expected, name, "\(actual)" + (actual == expected ? "" : ", expected \(expected)"))
+}
+
+expectDisplay("no date", CountdownDisplay.at(Date(), settings: Settings()), .needsDate)
+expectDisplay("1 day, 1 hour, 1 minute, 1 second left", display(at: 90_061), .counting(days: 1, hours: 1, minutes: 1, seconds: 1))
+expectDisplay("no seconds, rounds 61 seconds up to 2 minutes", display(at: 61, showSeconds: false), .counting(days: 0, hours: 0, minutes: 2, seconds: 0))
+expectDisplay("no seconds, last second still shows 1 minute", display(at: 1, showSeconds: false), .counting(days: 0, hours: 0, minutes: 1, seconds: 0))
+expectDisplay("at the chosen second, shows the message", display(at: 0, finishedMessage: "Done!"), .finished(message: "Done!"))
+expectDisplay("at the chosen second, no message, counts from 00", display(at: 0), .counting(days: 0, hours: 0, minutes: 0, seconds: 0))
+expectDisplay("counts up 2 days 5 seconds after", display(at: -172_805), .counting(days: 2, hours: 0, minutes: 0, seconds: 5))
+// Capped at 10^15 seconds, so a date far beyond that can't overflow.
+expectDisplay("a date far in the future doesn't overflow", display(at: 1e300), .counting(days: 11_574_074_074, hours: 1, minutes: 46, seconds: 40))
+expectDisplay("a date that isn't a number shows 00", display(at: .nan), .counting(days: 0, hours: 0, minutes: 0, seconds: 0))
+
+// Across a daylight-saving change the numbers should still match the real time left.
+// The date is one day after the next change in Chicago, so exactly one change falls in between.
+do {
+	NSTimeZone.default = TimeZone(identifier: "America/Chicago")!
+	let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+	let change = TimeZone.current.nextDaylightSavingTimeTransition(after: now)!
+	let seconds = Int(floor(change.timeIntervalSince(now))) + 86_400 + 5
+	let settings = Settings(date: now.addingTimeInterval(Double(seconds)))
+	expectDisplay("across a daylight-saving change", CountdownDisplay.at(now, settings: settings),
+		.counting(days: seconds / 86_400, hours: seconds % 86_400 / 3_600, minutes: seconds % 3_600 / 60, seconds: seconds % 60))
+	NSTimeZone.resetSystemTimeZone()
+	NSTimeZone.default = TimeZone.current
+}
+
+
+// MARK: - Saved settings
+
+/// Saves `settings` and loads them back, as the screen saver would.
+func roundTrip(_ configure: (inout Settings) -> Void) -> Settings {
+	var settings = Settings()
+	configure(&settings)
+	Preferences().save(settings)
+	return Preferences().load()
+}
+
+do {
+	let loaded = roundTrip { $0.date = Date(timeIntervalSince1970: 1_800_000_000.614) }
+	expect(loaded.date?.timeIntervalSince1970 == 1_800_000_000, "saved date loads in whole seconds", "\(loaded.date?.timeIntervalSince1970 ?? 0)")
+}
+do {
+	let loaded = roundTrip { $0.title = "Launch\nday"; $0.finishedMessage = " Line 1 \n\nLine 2" }
+	expect(loaded.title == "Launch day" && loaded.finishedMessage == "Line 1 Line 2", "line breaks load as spaces", "\(loaded.title.debugDescription), \(loaded.finishedMessage.debugDescription)")
+}
+do {
+	let loaded = roundTrip { $0.textColorHex = "FFF"; $0.backgroundColorHex = "black" }
+	expect(loaded.textColorHex == "FFFFFF" && loaded.backgroundColorHex == "000000", "unreadable saved colors load as the defaults", "text \(loaded.textColorHex), background \(loaded.backgroundColorHex)")
+}
+do {
+	let loaded = roundTrip { $0.backgroundColorHex = "#0B1530" }
+	expect(loaded.backgroundColorHex == "0B1530", "a color saved with # loads", loaded.backgroundColorHex)
+}
+
+
+// MARK: - Layout on screen
+
 /// A view with the given settings, after its first frame.
-func makeView(width: CGFloat, height: CGFloat, configure: (Preferences) -> Void) -> CountdownView {
-	let preferences = Preferences()
-	preferences.date = Date().addingTimeInterval(12 * 86_400 + 3_723)
-	preferences.title = ""
-	preferences.finishedMessage = ""
-	preferences.showSeconds = true
-	preferences.drift = false
-	configure(preferences)
-	preferences.save()
+func makeView(width: CGFloat, height: CGFloat, configure: (inout Settings) -> Void) -> CountdownView {
+	var settings = Settings(date: Date().addingTimeInterval(12 * 86_400 + 3_723), drift: false)
+	configure(&settings)
+	Preferences().save(settings)
 	let view = CountdownView(frame: NSRect(x: 0, y: 0, width: width, height: height), isPreview: true)!
 	view.animateOneFrame()
 	view.layoutSubtreeIfNeeded()
@@ -36,23 +97,18 @@ func makeView(width: CGFloat, height: CGFloat, configure: (Preferences) -> Void)
 }
 
 /// Everything on screen, and no number squeezed narrower than its text.
-func checkLayout(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, configure: (Preferences) -> Void) {
+func checkLayout(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, configure: (inout Settings) -> Void) {
 	let view = makeView(width: width, height: height, configure: configure)
-	let content: NSView = child(view, "contentView")
-	let frame = content.frame
+	let frame = view.contentView.frame
 	let onScreen = view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame)
 
-	var squeezed: [String] = []
-	for name in ["daysView", "hoursView", "minutesView", "secondsView"] {
-		let place: PlaceView = child(view, name)
+	let squeezed = view.placeViews.filter { place in
 		let label = place.textLabel
-		if !place.isHidden && label.frame.width + 0.5 < ceil(label.attributedStringValue.size().width) {
-			squeezed.append(name)
-		}
+		return !place.isHidden && label.frame.width + 0.5 < ceil(label.attributedStringValue.size().width)
 	}
 
 	let detail = "content x \(Int(frame.minX))–\(Int(frame.maxX)), y \(Int(frame.minY))–\(Int(frame.maxY)) on \(Int(width))×\(Int(height))"
-		+ (squeezed.isEmpty ? "" : ", cut off: \(squeezed.joined(separator: ", "))")
+		+ (squeezed.isEmpty ? "" : ", cut off: \(squeezed.map { $0.detailTextLabel.stringValue }.joined(separator: ", "))")
 	expect(onScreen && squeezed.isEmpty, name, detail)
 }
 
@@ -72,43 +128,25 @@ checkLayout("title and finished message with line breaks") {
 	$0.finishedMessage = (1...10).map { "Line \($0)" }.joined(separator: "\n")
 }
 
-// Across a daylight-saving change the numbers should still match the real time left.
-// The date is one day after the next change in Chicago, so exactly one change falls in between.
-do {
-	NSTimeZone.default = TimeZone(identifier: "America/Chicago")!
-	let now = floor(Date().timeIntervalSince1970)
-	let change = TimeZone.current.nextDaylightSavingTimeTransition(after: Date())!.timeIntervalSince1970
-	let seconds = Int(floor(change) - now) + 86_400 + 5
-	let view = makeView(width: 1440, height: 900) { $0.date = Date(timeIntervalSince1970: now + Double(seconds)) }
-	let shown = ["daysView", "hoursView", "minutesView", "secondsView"].map { (child(view, $0) as PlaceView).textLabel.stringValue }
-	let expected = [seconds / 86_400, seconds % 86_400 / 3_600, seconds % 3_600 / 60, seconds % 60].map { String(format: "%02ld", $0) }
-	// A second may tick over between setting the date and drawing it.
-	let earlier = [(seconds - 1) / 86_400, (seconds - 1) % 86_400 / 3_600, (seconds - 1) % 3_600 / 60, (seconds - 1) % 60].map { String(format: "%02ld", $0) }
-	expect(shown == expected || shown == earlier, "across a daylight-saving change", "shows \(shown.joined(separator: " ")), expected \(expected.joined(separator: " "))")
-	NSTimeZone.resetSystemTimeZone()
-	NSTimeZone.default = TimeZone.current
-}
-
-// A saved color the screen saver can't read should fall back to the default, which is
-// also what the options sheet shows, not to white.
+// A saved color the screen saver can't read should be drawn as the default, which is also
+// what the options sheet shows, not as white.
 do {
 	let view = makeView(width: 1440, height: 900) { $0.backgroundColorHex = "black" }
-	let background: NSColor = child(view, "backgroundColor")
-	let rgb = background.usingColorSpace(.sRGB)!
+	let rgb = view.backgroundColor.usingColorSpace(.sRGB)!
 	let isBlack = rgb.redComponent == 0 && rgb.greenComponent == 0 && rgb.blueComponent == 0
-	expect(isBlack, "unreadable saved background color", "drawn as \(String(format: "%.0f %.0f %.0f", rgb.redComponent * 255, rgb.greenComponent * 255, rgb.blueComponent * 255))")
+	expect(isBlack, "unreadable saved background color is drawn black", String(format: "drawn as %.0f %.0f %.0f", rgb.redComponent * 255, rgb.greenComponent * 255, rgb.blueComponent * 255))
 }
 
 // Turning drift on in a view that is already running should start from the center.
 do {
 	let view = makeView(width: 1440, height: 900) { _ in }
 	Thread.sleep(forTimeInterval: 2)
-	let preferences = Preferences()
-	preferences.drift = true
-	preferences.save()
+	var settings = Preferences().load()
+	settings.drift = true
+	Preferences().save(settings)
 	view.animateOneFrame()
-	let x = (child(view, "centerXConstraint") as NSLayoutConstraint?)?.constant ?? 0
-	let y = (child(view, "centerYConstraint") as NSLayoutConstraint?)?.constant ?? 0
+	let x = view.centerXConstraint?.constant ?? 0
+	let y = view.centerYConstraint?.constant ?? 0
 	expect(abs(x) < 2 && abs(y) < 2, "drift turned on while running", "first offset x \(Int(x)), y \(Int(y))")
 }
 
@@ -118,8 +156,7 @@ do {
 	while Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) < 0.6 { Thread.sleep(forTimeInterval: 0.02) }
 	let justPassed = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) + 0.3)
 	let view = makeView(width: 1440, height: 900) { $0.date = justPassed; $0.finishedMessage = "Done!" }
-	let message: Label = child(view, "messageLabel")
-	let showsMessage = !message.isHidden && message.stringValue == "Done!"
+	let showsMessage = !view.messageLabel.isHidden && view.messageLabel.stringValue == "Done!"
 	expect(showsMessage, "date with a fraction of a second, just passed", showsMessage ? "shows the message" : "still counting")
 }
 

@@ -9,20 +9,22 @@
 import AppKit
 import ScreenSaver
 
+/// Draws whatever `CountdownDisplay` says to show, sized to fit the screen. Views and
+/// state the check tool inspects are internal rather than private.
 final class CountdownView: ScreenSaverView {
 
 	// MARK: - Views
 
-	private let titleLabel = Label()
+	let titleLabel = Label()
 
 	/// Shows either the "set your date" hint or the finished message.
-	private let messageLabel = Label()
+	let messageLabel = Label()
 
-	private let daysView = PlaceView(unit: "DAYS")
-	private let hoursView = PlaceView(unit: "HOURS")
-	private let minutesView = PlaceView(unit: "MINUTES")
-	private let secondsView = PlaceView(unit: "SECONDS")
-	private var placeViews: [PlaceView] { [daysView, hoursView, minutesView, secondsView] }
+	let daysView = PlaceView(unit: "DAYS")
+	let hoursView = PlaceView(unit: "HOURS")
+	let minutesView = PlaceView(unit: "MINUTES")
+	let secondsView = PlaceView(unit: "SECONDS")
+	var placeViews: [PlaceView] { [daysView, hoursView, minutesView, secondsView] }
 
 	private let placesView: NSStackView = {
 		let view = NSStackView()
@@ -33,7 +35,7 @@ final class CountdownView: ScreenSaverView {
 	}()
 
 	/// Title, numbers and message stacked vertically. Hidden views take up no space.
-	private let contentView: NSStackView = {
+	let contentView: NSStackView = {
 		let view = NSStackView()
 		view.translatesAutoresizingMaskIntoConstraints = false
 		view.orientation = .vertical
@@ -41,8 +43,8 @@ final class CountdownView: ScreenSaverView {
 		return view
 	}()
 
-	private var centerXConstraint: NSLayoutConstraint?
-	private var centerYConstraint: NSLayoutConstraint?
+	private(set) var centerXConstraint: NSLayoutConstraint?
+	private(set) var centerYConstraint: NSLayoutConstraint?
 
 	/// Widest the title and message may be, in points; longer text ends in "…". Set from the
 	/// screen width in `updateFonts`. A fixed number rather than a share of this view's width,
@@ -54,19 +56,12 @@ final class CountdownView: ScreenSaverView {
 
 	// MARK: - State
 
-	private enum Mode: Equatable {
-		case needsDate
-		case counting
-		case finished
-	}
-
 	private let preferences = Preferences()
-	private var date: Date?
-	private var finishedMessage = ""
-	private var showSeconds = true
-	private var drift = false
-	private var backgroundColor: NSColor = .black
-	private var mode: Mode?
+	private var settings = Settings()
+	private(set) var backgroundColor: NSColor = .black
+
+	/// What is on screen now. Nil until the first update after loading settings.
+	private var display: CountdownDisplay?
 
 	/// When drifting started. Reset each time drift turns on, so it eases out from the center.
 	private var driftStart = Date()
@@ -74,10 +69,6 @@ final class CountdownView: ScreenSaverView {
 	/// The widest any line of text may be, as a share of the screen width. The rest is room
 	/// for the drift (up to 4% each way).
 	private let maxTextWidthFraction: CGFloat = 0.9
-
-	/// How many digits the day count has. When it changes (999 → 1000), the numbers
-	/// are re-measured so they still fit on screen.
-	private var dayDigits = 0
 
 
 	// MARK: - Initializers
@@ -143,7 +134,7 @@ final class CountdownView: ScreenSaverView {
 		centerXConstraint = centerX
 		centerYConstraint = centerY
 
-		loadPreferences()
+		loadSettings()
 
 		NotificationCenter.default.addObserver(self, selector: #selector(preferencesDidChange), name: Preferences.didChangeNotification, object: nil)
 
@@ -156,52 +147,39 @@ final class CountdownView: ScreenSaverView {
 		}
 	}
 
-	private func loadPreferences() {
-		date = preferences.date
-		finishedMessage = Self.singleLine(preferences.finishedMessage)
-		showSeconds = preferences.showSeconds
-		if preferences.drift && !drift {
+	private func loadSettings() {
+		let wasDrifting = display != nil && settings.drift
+		settings = preferences.load()
+		if settings.drift && !wasDrifting {
 			driftStart = Date()
 		}
-		drift = preferences.drift
-		backgroundColor = NSColor(hex: preferences.backgroundColorHex)
 
-		let title = Self.singleLine(preferences.title)
-		titleLabel.stringValue = title
-		titleLabel.isHidden = title.isEmpty
+		backgroundColor = NSColor(hex: settings.backgroundColorHex)
+		titleLabel.stringValue = settings.title
+		titleLabel.isHidden = settings.title.isEmpty
 
-		let textColor = NSColor(hex: preferences.textColorHex)
+		let textColor = NSColor(hex: settings.textColorHex)
 		titleLabel.textColor = textColor.withAlphaComponent(0.8)
 		messageLabel.textColor = textColor
 		placeViews.forEach { $0.setColor(textColor) }
-		secondsView.isHidden = !showSeconds
+		secondsView.isHidden = !settings.showSeconds
 
 		// The numbers change once a second, so there is no need to redraw 30 times a
 		// second like version 0.1.0 did. Drifting needs a few frames a second to look smooth.
-		animationTimeInterval = drift ? 1.0 / 15 : 0.25
+		animationTimeInterval = settings.drift ? 1.0 / 15 : 0.25
 
-		if !drift {
+		if !settings.drift {
 			centerXConstraint?.constant = 0
 			centerYConstraint?.constant = 0
 		}
 
-		mode = nil
-		dayDigits = 0
+		display = nil
 		updateContent()
 		needsDisplay = true
 	}
 
-	/// The text on one line. Text is only shrunk to fit the screen's width, so line breaks
-	/// (Option-Return in the options sheet) could push it off the top and bottom.
-	private static func singleLine(_ text: String) -> String {
-		return text.components(separatedBy: .newlines)
-			.map { $0.trimmingCharacters(in: .whitespaces) }
-			.filter { !$0.isEmpty }
-			.joined(separator: " ")
-	}
-
 	@objc private func preferencesDidChange(_ notification: Notification) {
-		loadPreferences()
+		loadSettings()
 	}
 
 	@objc private func screenSaverWillStop(_ notification: Notification) {
@@ -212,70 +190,40 @@ final class CountdownView: ScreenSaverView {
 	// MARK: - Updating
 
 	private func updateContent() {
-		guard let date else {
-			setMode(.needsDate)
-			return
-		}
+		let newDisplay = CountdownDisplay.at(Date(), settings: settings)
+		guard newDisplay != display else { return }
+		let oldDisplay = display
+		display = newDisplay
 
-		// Whole seconds, so the countdown reaches 00 exactly at the chosen time.
-		let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
-		let hasPassed = now >= date
-
-		if hasPassed && !finishedMessage.isEmpty {
-			setMode(.finished)
-			return
-		}
-
-		setMode(.counting)
-
-		// Real elapsed seconds, counting up from the date once it has passed (when there is
-		// no finished message). Not calendar days, which are 23 or 25 hours long when the
-		// clocks change and would put the countdown an hour off. Capped so a date thousands
-		// of years away can't overflow.
-		let interval = abs(date.timeIntervalSince(now))
-		var seconds = interval.isFinite ? Int(min(interval, 1e15)) : 0
-
-		// Without seconds, round a countdown up to the next whole minute. Otherwise the
-		// whole last minute would read 00 00 00, as if the countdown were already over.
-		if !showSeconds && !hasPassed {
-			seconds = (seconds + 59) / 60 * 60
-		}
-
-		let days = seconds / 86_400
-		daysView.setValue(days)
-		hoursView.setValue(seconds % 86_400 / 3_600)
-		minutesView.setValue(seconds % 3_600 / 60)
-		secondsView.setValue(seconds % 60)
-
-		let digits = max(2, String(days).count)
-		if digits != dayDigits {
-			dayDigits = digits
-			updateFonts()
-		}
-	}
-
-	private func setMode(_ newMode: Mode) {
-		guard newMode != mode else { return }
-		mode = newMode
-
-		placesView.isHidden = newMode != .counting
-		messageLabel.isHidden = newMode == .counting
-
-		switch newMode {
+		switch newDisplay {
 		case .needsDate:
 			messageLabel.stringValue = "Open Screen Saver Options to set your date."
-		case .finished:
-			messageLabel.stringValue = finishedMessage
-		case .counting:
-			break
+		case .finished(let message):
+			messageLabel.stringValue = message
+		case .counting(let days, let hours, let minutes, let seconds):
+			daysView.setValue(days)
+			hoursView.setValue(hours)
+			minutesView.setValue(minutes)
+			secondsView.setValue(seconds)
 		}
 
+		let isCounting: Bool
+		if case .counting = newDisplay { isCounting = true } else { isCounting = false }
+		placesView.isHidden = !isCounting
+		messageLabel.isHidden = isCounting
+
+		// Re-measure when what is shown changes, or when the day count gains or loses a
+		// digit (999 → 1000), so everything still fits on screen.
+		if case .counting(let oldDays, _, _, _)? = oldDisplay, case .counting(let days, _, _, _) = newDisplay,
+		   String(oldDays).count == String(days).count {
+			return
+		}
 		updateFonts()
 	}
 
 	/// Moves the content along a slow, wandering path so nothing sits in one place for long.
 	private func updateDrift() {
-		guard drift else { return }
+		guard settings.drift else { return }
 
 		// Both offsets are 0 when drifting starts, so the content begins exactly centered
 		// and eases away from there instead of jumping.
@@ -297,7 +245,7 @@ final class CountdownView: ScreenSaverView {
 		textWidthCaps.forEach { $0.constant = maxTextWidth }
 
 		// With seconds hidden there are only three columns, so they can be bigger.
-		let numberSize = round(width / (showSeconds ? 8 : 6.5))
+		let numberSize = round(width / (settings.showSeconds ? 8 : 6.5))
 		applyPlaceSizes(number: numberSize, unit: floor(width / 38), spacing: floor(width * 0.05))
 
 		// A long day count (1000+ days) makes the row wider. If it no longer fits in the
@@ -311,7 +259,8 @@ final class CountdownView: ScreenSaverView {
 		contentView.spacing = floor(width * 0.02)
 		titleLabel.font = fittingFont(for: titleLabel, size: width / 22, weight: .light, maxWidth: maxTextWidth)
 
-		let isFinished = mode == .finished
+		let isFinished: Bool
+		if case .finished? = display { isFinished = true } else { isFinished = false }
 		messageLabel.font = fittingFont(for: messageLabel, size: width / (isFinished ? 14 : 30), weight: isFinished ? .ultraLight : .thin, maxWidth: maxTextWidth)
 	}
 

@@ -9,7 +9,8 @@
 import AppKit
 import ScreenSaver
 
-/// Settings stored in the screen saver's own defaults domain.
+/// Loads and saves `Settings` in the screen saver's own defaults domain. The only place
+/// that reads or writes saved settings, and the only place that cleans them up.
 final class Preferences {
 
 	static let didChangeNotification = Notification.Name("Countdown.PreferencesDidChange")
@@ -28,67 +29,59 @@ final class Preferences {
 	private let defaults: UserDefaults
 
 	init() {
-		// Outside the .saver bundle (the snapshot tool) use a separate domain, never the real one.
+		// Outside the .saver bundle (the snapshot and check tools) use a separate domain,
+		// never the real one.
 		let identifier = Bundle(for: Preferences.self).bundleIdentifier ?? "com.samsoffes.countdown.snapshot"
 		defaults = ScreenSaverDefaults(forModuleWithName: identifier) ?? .standard
+		let fallback = Settings()
 		defaults.register(defaults: [
-			Key.textColor: Palette.text[0].hex,
-			Key.backgroundColor: Palette.background[0].hex,
-			Key.showSeconds: true,
-			Key.drift: true
+			Key.textColor: fallback.textColorHex,
+			Key.backgroundColor: fallback.backgroundColorHex,
+			Key.showSeconds: fallback.showSeconds,
+			Key.drift: fallback.drift
 		])
 	}
 
-	var date: Date? {
-		// Whole seconds only. The date picker keeps fractions of a second, which would hold
-		// 00 on screen for an extra second after the chosen time.
-		get { (defaults.object(forKey: Key.date) as? Double).map { Date(timeIntervalSince1970: floor($0)) } }
-		set {
-			if let newValue {
-				defaults.set(newValue.timeIntervalSince1970, forKey: Key.date)
-			} else {
-				defaults.removeObject(forKey: Key.date)
-			}
+	func load() -> Settings {
+		let fallback = Settings()
+		return Settings(
+			// Whole seconds only. The date picker keeps fractions of a second, which would
+			// hold 00 on screen for an extra second after the chosen time.
+			date: (defaults.object(forKey: Key.date) as? Double).map { Date(timeIntervalSince1970: floor($0)) },
+			title: Self.singleLine(defaults.string(forKey: Key.title) ?? ""),
+			finishedMessage: Self.singleLine(defaults.string(forKey: Key.finishedMessage) ?? ""),
+			// A color that isn't six hex digits reads as the default, which is also what the
+			// options sheet shows for it.
+			textColorHex: Palette.validHex(defaults.string(forKey: Key.textColor)) ?? fallback.textColorHex,
+			backgroundColorHex: Palette.validHex(defaults.string(forKey: Key.backgroundColor)) ?? fallback.backgroundColorHex,
+			showSeconds: defaults.bool(forKey: Key.showSeconds),
+			drift: defaults.bool(forKey: Key.drift)
+		)
+	}
+
+	/// Writes the settings to disk and tells any running countdown views to reload them.
+	func save(_ settings: Settings) {
+		if let date = settings.date {
+			defaults.set(date.timeIntervalSince1970, forKey: Key.date)
+		} else {
+			defaults.removeObject(forKey: Key.date)
 		}
-	}
-
-	var title: String {
-		get { defaults.string(forKey: Key.title) ?? "" }
-		set { defaults.set(newValue, forKey: Key.title) }
-	}
-
-	/// Shown once the date has passed. When empty, the screen saver counts up instead.
-	var finishedMessage: String {
-		get { defaults.string(forKey: Key.finishedMessage) ?? "" }
-		set { defaults.set(newValue, forKey: Key.finishedMessage) }
-	}
-
-	/// A saved color that isn't six hex digits reads as the default, so the screen saver
-	/// draws the same color the options sheet shows.
-	var textColorHex: String {
-		get { Palette.validHex(defaults.string(forKey: Key.textColor)) ?? Palette.text[0].hex }
-		set { defaults.set(newValue, forKey: Key.textColor) }
-	}
-
-	var backgroundColorHex: String {
-		get { Palette.validHex(defaults.string(forKey: Key.backgroundColor)) ?? Palette.background[0].hex }
-		set { defaults.set(newValue, forKey: Key.backgroundColor) }
-	}
-
-	var showSeconds: Bool {
-		get { defaults.bool(forKey: Key.showSeconds) }
-		set { defaults.set(newValue, forKey: Key.showSeconds) }
-	}
-
-	/// Slowly moves the countdown around the screen to avoid burn-in.
-	var drift: Bool {
-		get { defaults.bool(forKey: Key.drift) }
-		set { defaults.set(newValue, forKey: Key.drift) }
-	}
-
-	/// Writes changes to disk and tells any running countdown views to refresh.
-	func save() {
+		defaults.set(settings.title, forKey: Key.title)
+		defaults.set(settings.finishedMessage, forKey: Key.finishedMessage)
+		defaults.set(settings.textColorHex, forKey: Key.textColor)
+		defaults.set(settings.backgroundColorHex, forKey: Key.backgroundColor)
+		defaults.set(settings.showSeconds, forKey: Key.showSeconds)
+		defaults.set(settings.drift, forKey: Key.drift)
 		defaults.synchronize()
 		NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
+	}
+
+	/// The text on one line, trimmed. Text is only shrunk to fit the screen's width, so line
+	/// breaks (Option-Return in the options sheet) could push it off the top and bottom.
+	private static func singleLine(_ text: String) -> String {
+		return text.components(separatedBy: .newlines)
+			.map { $0.trimmingCharacters(in: .whitespaces) }
+			.filter { !$0.isEmpty }
+			.joined(separator: " ")
 	}
 }

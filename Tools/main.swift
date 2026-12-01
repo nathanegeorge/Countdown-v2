@@ -20,31 +20,22 @@ func write(_ view: NSView, to name: String) {
 	print("Wrote \(url.path)")
 }
 
-func render(_ name: String, configure: (Preferences) -> Void) {
-	let preferences = Preferences()
-	configure(preferences)
-	preferences.save()
+/// Renders the screen saver with the default settings, changed by `configure`.
+func render(_ name: String, configure: (inout Settings) -> Void = { _ in }) {
+	var settings = Settings()
+	settings.drift = false
+	configure(&settings)
+	Preferences().save(settings)
 	guard let view = CountdownView(frame: NSRect(origin: .zero, size: size), isPreview: true) else { return }
 	view.animateOneFrame()
 	write(view, to: name)
 }
 
-func reset(_ p: Preferences) {
-	p.date = nil
-	p.title = ""
-	p.finishedMessage = ""
-	p.textColorHex = Palette.text[0].hex
-	p.backgroundColorHex = Palette.background[0].hex
-	p.showSeconds = true
-	p.drift = false
-}
-
 let future = Date().addingTimeInterval(123 * 86_400 + 4 * 3_600 + 5 * 60 + 6)
 
-render("1-no-date") { reset($0) }
-render("2-default") { reset($0); $0.date = future }
+render("1-no-date")
+render("2-default") { $0.date = future }
 render("3-title-amber-midnight-no-seconds") {
-	reset($0)
 	$0.date = future
 	$0.title = "Until Launch Day"
 	$0.textColorHex = "FFB000"
@@ -52,12 +43,11 @@ render("3-title-amber-midnight-no-seconds") {
 	$0.showSeconds = false
 }
 render("4-finished") {
-	reset($0)
 	$0.date = Date().addingTimeInterval(-60)
 	$0.title = "Launch Day"
 	$0.finishedMessage = "It’s here!"
 }
-render("5-counting-up") { reset($0); $0.date = Date().addingTimeInterval(-(3 * 86_400 + 90)) }
+render("5-counting-up") { $0.date = Date().addingTimeInterval(-(3 * 86_400 + 90)) }
 
 // The options sheet, filled from the last settings above.
 if let view = CountdownView(frame: NSRect(origin: .zero, size: size), isPreview: true),
@@ -67,7 +57,5 @@ if let view = CountdownView(frame: NSRect(origin: .zero, size: size), isPreview:
 	write(content, to: "6-options-sheet")
 }
 
-// Leave the snapshot tool's own settings empty again.
-let cleanup = Preferences()
-reset(cleanup)
-cleanup.save()
+// Leave the snapshot tool's own settings at their defaults again.
+Preferences().save(Settings())

@@ -63,24 +63,26 @@ final class ConfigurationWindowController: NSWindowController {
 	/// Fills the controls from saved preferences. Called each time the sheet opens,
 	/// so Cancel really does throw away unsaved edits.
 	func loadValues() {
-		titleField.stringValue = preferences.title
-		datePicker.dateValue = preferences.date ?? Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
-		finishedField.stringValue = preferences.finishedMessage
-		select(preferences.textColorHex, in: textColorPopUp, options: Palette.text)
-		select(preferences.backgroundColorHex, in: backgroundColorPopUp, options: Palette.background)
-		showSecondsCheckbox.state = preferences.showSeconds ? .on : .off
-		driftCheckbox.state = preferences.drift ? .on : .off
+		let settings = preferences.load()
+		titleField.stringValue = settings.title
+		datePicker.dateValue = settings.date ?? Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
+		finishedField.stringValue = settings.finishedMessage
+		select(settings.textColorHex, in: textColorPopUp, options: Palette.text)
+		select(settings.backgroundColorHex, in: backgroundColorPopUp, options: Palette.background)
+		showSecondsCheckbox.state = settings.showSeconds ? .on : .off
+		driftCheckbox.state = settings.drift ? .on : .off
 	}
 
 	private func saveValues() {
-		preferences.title = titleField.stringValue
-		preferences.date = datePicker.dateValue
-		preferences.finishedMessage = finishedField.stringValue
-		preferences.textColorHex = Palette.text[max(0, textColorPopUp.indexOfSelectedItem)].hex
-		preferences.backgroundColorHex = Palette.background[max(0, backgroundColorPopUp.indexOfSelectedItem)].hex
-		preferences.showSeconds = showSecondsCheckbox.state == .on
-		preferences.drift = driftCheckbox.state == .on
-		preferences.save()
+		preferences.save(Settings(
+			date: datePicker.dateValue,
+			title: titleField.stringValue,
+			finishedMessage: finishedField.stringValue,
+			textColorHex: Palette.text[max(0, textColorPopUp.indexOfSelectedItem)].hex,
+			backgroundColorHex: Palette.background[max(0, backgroundColorPopUp.indexOfSelectedItem)].hex,
+			showSeconds: showSecondsCheckbox.state == .on,
+			drift: driftCheckbox.state == .on
+		))
 	}
 
 
