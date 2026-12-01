@@ -22,6 +22,12 @@ xattr -dr com.apple.quarantine ~/Downloads/Countdown.saver
 
 If you're upgrading from 0.1.0, remove the old version from `~/Library/Screen Savers` first. Both versions use the same identifier, so they can't be installed together. If **Options…** doesn't open after upgrading, log out and back in.
 
+## What's new in 0.3.0
+
+- Titles and finished messages can have more than one line. Press Option-Return in Options to start a new line. Each one shows up to 10 lines.
+- If the lines would make the countdown taller than the screen, everything shrinks just enough to fit.
+- The Title and message fields in Options are taller, so you can see the lines you type.
+
 ## What's new in 0.2.4
 
 - Countdowns that cross a daylight-saving change are no longer off by one hour. Counting up from a date before the change had the same problem.
