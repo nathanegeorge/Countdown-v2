@@ -4,7 +4,7 @@ This review covered all of the Countdown 0.2.2 code. It found six confirmed bugs
 
 ## How the bugs were found
 
-Two reviewers read all the code independently, on different models, without seeing each other's findings. Each finding they marked as confirmed was then reproduced again before anything was changed. Each fix had to make a failing check pass.
+Two reviewers read all the code independently, on different models, without seeing each other's findings. Each confirmed finding was reproduced before any code changed. Each fix had to make a failing check pass.
 
 ## Bugs fixed
 
@@ -15,7 +15,7 @@ Two reviewers read all the code independently, on different models, without seei
 - **Symptom:** A finished message like "Congratulations on your retirement!" or a title of about 50 characters or more ran past the right edge of the screen. It pushed the countdown numbers off screen with it.
 - **Crash:** In a test that hosts the screen saver in a window, the way macOS does, the old code crashed with `NSInternalInconsistencyException`. The crash came after AppKit logged "constraint … exceeds internal limits".
 - **Root cause:** The width limit was written as "90% of the view's own width". Auto Layout met it by making the view wider instead of shortening the text, and inside a window the view kept growing without end.
-- **How it was found:** The first two fix attempts assumed the stack view was overriding the limit, and both failed. A minimal test then showed that even a plain text field, outside any stack view, ignored the limit, which exposed the real cause.
+- **How it was found:** The first two fix attempts assumed the stack view was overriding the limit, and both failed. A minimal test then showed that a plain text field outside any stack view also ignored the limit. The stack view wasn't the cause.
 - **Fix:** The limit is now a fixed number of points, recalculated whenever the screen size changes. Long text first shrinks to fit, down to half its normal size. Text still too long after that ends in "…".
 - **Verified:** The crash test now runs without crashing, and the message spans `x=96…1345` on a 1,440-point screen. A 200-character message ends in "…" inside the screen.
 
@@ -80,4 +80,4 @@ A reviewer suspected that quitting the full-screen screen saver might also close
   - "Add checks for a very long message and a fractional date"
   - "Fix text running off screen, ultra-wide layout and drift jump"
 - **By eye:** The long-title, long-message, very-long-message and ultra-wide layouts were rendered and checked.
-- **Release:** The published zip was downloaded and confirmed to be signed, universal (Apple Silicon and Intel) and version 0.2.3.
+- **Release:** The published zip was downloaded and confirmed to be signed, universal for Apple Silicon and Intel, and version 0.2.3.

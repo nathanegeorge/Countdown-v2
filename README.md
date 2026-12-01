@@ -47,17 +47,17 @@ The [code review report](docs/code-review-0.2.3.md) describes each bug, its caus
 - **No Xcode needed.** The options sheet is built in code rather than from a `.xib`, so the Command Line Tools are enough.
 - **New options** in System Settings › Screen Saver › Options…:
   - Title above the numbers
-  - A message to show when the countdown is over (leave it blank to count up instead)
+  - A message to show when the countdown is over. Leave it blank to count up instead.
   - Text color and background color
-  - Show or hide seconds (the numbers get bigger without them)
+  - Show or hide seconds. The numbers get bigger without them.
   - Slow drifting to prevent screen burn-in
 - **Fixes:**
-  - Redraws a few times a second instead of 30, which uses less battery.
+  - Redraws 4 times a second instead of 30, or 15 with drift on, which uses less battery.
   - Quits when the screen saver stops. Since Sonoma, macOS otherwise leaves copies running in the background.
   - Reaches 00 exactly at the chosen time.
   - Long titles and big numbers no longer get cut off.
 
-On Apple Silicon Macs you'll need to set your date again after upgrading from 0.1.0. macOS keeps settings for Intel screen savers (0.1.0 was Intel-only) separate from native ones. On Intel Macs your date carries over.
+On Apple Silicon Macs you'll need to set your date again after upgrading from 0.1.0. 0.1.0 was Intel-only, and macOS keeps settings for Intel screen savers separate from native ones. On Intel Macs your date carries over.
 
 ## Building
 
