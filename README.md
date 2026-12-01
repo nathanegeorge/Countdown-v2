@@ -76,6 +76,13 @@ On Apple Silicon Macs you'll need to set your date again after upgrading from 0.
 
 Run `./build.sh check` after changing the layout. It renders the screen saver at several screen sizes, with long titles, long messages and large day counts. It also checks the time across a daylight-saving change. It fails if any text is cut off or off screen, or the time is wrong.
 
+To release a new version:
+
+1. Write the release notes in `docs/releases/<version>.md`, using `docs/releases/0.2.4.md` as a model. Write `{{repo}}` wherever a link needs the repo name.
+2. Add a "What's new" section to this README and commit it.
+3. Run `./release.sh <version> --dry-run` to bump the version, run the checks and build the zip without publishing anything.
+4. Run `./release.sh <version>`. It pushes `main` to both GitHub repos, publishes the release in each, and downloads each zip again to make sure it matches the build.
+
 The snapshot tool renders several states and the options sheet to PNG files. It lets you check a design change without installing. It uses its own settings, never your real ones.
 
 ## Customizing
