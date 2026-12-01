@@ -70,8 +70,13 @@ do {
 	expect(loaded.date?.timeIntervalSince1970 == 1_800_000_000, "saved date loads in whole seconds", "\(loaded.date?.timeIntervalSince1970 ?? 0)")
 }
 do {
-	let loaded = roundTrip { $0.title = "Launch\nday"; $0.finishedMessage = " Line 1 \n\nLine 2" }
-	expect(loaded.title == "Launch day" && loaded.finishedMessage == "Line 1 Line 2", "line breaks load as spaces", "\(loaded.title.debugDescription), \(loaded.finishedMessage.debugDescription)")
+	let loaded = roundTrip { $0.title = "Launch\nday"; $0.finishedMessage = " Line 1 \n\n Line 2\n" }
+	expect(loaded.title == "Launch\nday" && loaded.finishedMessage == "Line 1\nLine 2", "line breaks kept, blank lines and spaces trimmed", "\(loaded.title.debugDescription), \(loaded.finishedMessage.debugDescription)")
+}
+do {
+	let loaded = roundTrip { $0.finishedMessage = (1...15).map { "Line \($0)" }.joined(separator: "\n") }
+	let lines = loaded.finishedMessage.components(separatedBy: "\n")
+	expect(lines.count == 10 && lines.last == "Line 10 Line 11 Line 12 Line 13 Line 14 Line 15", "15 lines load as 10", "\(lines.count) lines, last \(lines.last!.debugDescription)")
 }
 do {
 	let loaded = roundTrip { $0.textColorHex = "FFF"; $0.backgroundColorHex = "black" }
@@ -107,9 +112,13 @@ func checkLayout(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, c
 		return !place.isHidden && label.frame.width + 0.5 < ceil(label.attributedStringValue.size().width)
 	}
 
+	// Every line of the title and message must be inside the screen.
+	let lines = [view.titleText, view.messageText].filter { !$0.isHidden }.flatMap(\.lines)
+	let linesOffScreen = lines.filter { !view.bounds.insetBy(dx: -0.5, dy: -0.5).contains($0.convert($0.bounds, to: view)) }
+
 	let detail = "content x \(Int(frame.minX))–\(Int(frame.maxX)), y \(Int(frame.minY))–\(Int(frame.maxY)) on \(Int(width))×\(Int(height))"
 		+ (squeezed.isEmpty ? "" : ", cut off: \(squeezed.map { $0.detailTextLabel.stringValue }.joined(separator: ", "))")
-	expect(onScreen && squeezed.isEmpty, name, detail)
+	expect(onScreen && squeezed.isEmpty && linesOffScreen.isEmpty, name, detail + (linesOffScreen.isEmpty ? "" : ", \(linesOffScreen.count) line(s) off screen"))
 }
 
 let longText = "Happy New Year! See you all at the party tonight"
@@ -122,10 +131,25 @@ checkLayout("long finished message") { $0.date = Date().addingTimeInterval(-60);
 checkLayout("very long finished message") { $0.date = Date().addingTimeInterval(-60); $0.finishedMessage = String(repeating: longText + " ", count: 4) }
 checkLayout("32:9 ultra-wide, no seconds, title", width: 5_120, height: 1_440) { $0.showSeconds = false; $0.title = "Launch" }
 checkLayout("System Settings thumbnail", width: 296, height: 168) { $0.title = "Launch" }
-checkLayout("title and finished message with line breaks") {
+checkLayout("10-line finished message and 2-line title") {
 	$0.date = Date().addingTimeInterval(-60)
 	$0.title = "Launch\nday"
 	$0.finishedMessage = (1...10).map { "Line \($0)" }.joined(separator: "\n")
+}
+checkLayout("10-line finished message, System Settings thumbnail", width: 296, height: 168) {
+	$0.date = Date().addingTimeInterval(-60)
+	$0.title = "Launch\nday"
+	$0.finishedMessage = (1...10).map { "Line \($0)" }.joined(separator: "\n")
+}
+checkLayout("4-line title over the countdown, 32:9", width: 5_120, height: 1_440) {
+	$0.title = "One\nTwo\nThree\nFour"
+}
+
+// A 2-line title shows as 2 lines, each with its own text.
+do {
+	let view = makeView(width: 1440, height: 900) { $0.title = "Launch\nday" }
+	let shown = view.titleText.lines.map(\.stringValue)
+	expect(shown == ["Launch", "day"], "2-line title shows 2 lines", "\(shown)")
 }
 
 // A saved color the screen saver can't read should be drawn as the default, which is also
@@ -156,7 +180,7 @@ do {
 	while Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) < 0.6 { Thread.sleep(forTimeInterval: 0.02) }
 	let justPassed = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) + 0.3)
 	let view = makeView(width: 1440, height: 900) { $0.date = justPassed; $0.finishedMessage = "Done!" }
-	let showsMessage = !view.messageLabel.isHidden && view.messageLabel.stringValue == "Done!"
+	let showsMessage = !view.messageText.isHidden && view.messageText.text == "Done!"
 	expect(showsMessage, "date with a fraction of a second, just passed", showsMessage ? "shows the message" : "still counting")
 }
 

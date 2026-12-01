@@ -13,11 +13,7 @@ final class ConfigurationWindowController: NSWindowController {
 
 	private let preferences = Preferences()
 
-	private let titleField: NSTextField = {
-		let field = NSTextField(string: "")
-		field.placeholderString = "Optional, e.g. “Until launch day”"
-		return field
-	}()
+	private let titleField = ConfigurationWindowController.multilineField(placeholder: "Optional, e.g. “Until launch day”", lines: 2)
 
 	private let datePicker: NSDatePicker = {
 		let picker = NSDatePicker()
@@ -26,10 +22,13 @@ final class ConfigurationWindowController: NSWindowController {
 		return picker
 	}()
 
-	private let finishedField: NSTextField = {
-		let field = NSTextField(string: "")
-		field.placeholderString = "Leave blank to count up instead"
-		return field
+	private let finishedField = ConfigurationWindowController.multilineField(placeholder: "Leave blank to count up instead", lines: 3)
+
+	private let lineBreakHint: NSTextField = {
+		let label = NSTextField(labelWithString: "Press Option-Return to start a new line.")
+		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+		label.textColor = .secondaryLabelColor
+		return label
 	}()
 
 	private let textColorPopUp = NSPopUpButton()
@@ -120,6 +119,7 @@ final class ConfigurationWindowController: NSWindowController {
 			[label("Title:"), titleField],
 			[label("Count to:"), datePicker],
 			[label("When it’s over, show:"), finishedField],
+			[NSGridCell.emptyContentView, lineBreakHint],
 			[label("Text color:"), textColorPopUp],
 			[label("Background:"), backgroundColorPopUp],
 			[NSGridCell.emptyContentView, showSecondsCheckbox],
@@ -130,7 +130,8 @@ final class ConfigurationWindowController: NSWindowController {
 		grid.columnSpacing = 8
 		grid.rowAlignment = .firstBaseline
 		grid.column(at: 0).xPlacement = .trailing
-		grid.row(at: 5).topPadding = 4
+		grid.row(at: 3).topPadding = -6
+		grid.row(at: 6).topPadding = 4
 
 		let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel))
 		cancelButton.keyEquivalent = "\u{1b}"
@@ -156,6 +157,19 @@ final class ConfigurationWindowController: NSWindowController {
 			okButton.widthAnchor.constraint(equalTo: cancelButton.widthAnchor),
 			okButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 70)
 		])
+	}
+
+	/// A text field `lines` lines tall that wraps, so a title or message with line breaks
+	/// shows them. Return still presses OK. Option-Return types a line break.
+	private static func multilineField(placeholder: String, lines: Int) -> NSTextField {
+		let field = NSTextField(string: "")
+		field.placeholderString = placeholder
+		field.usesSingleLineMode = false
+		field.cell?.wraps = true
+		field.cell?.isScrollable = false
+		field.lineBreakMode = .byWordWrapping
+		field.heightAnchor.constraint(equalToConstant: CGFloat(6 + 16 * lines)).isActive = true
+		return field
 	}
 
 	private func label(_ string: String) -> NSTextField {

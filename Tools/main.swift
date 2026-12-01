@@ -48,13 +48,18 @@ render("4-finished") {
 	$0.finishedMessage = "It’s here!"
 }
 render("5-counting-up") { $0.date = Date().addingTimeInterval(-(3 * 86_400 + 90)) }
+render("6-multiline") {
+	$0.date = Date().addingTimeInterval(-60)
+	$0.title = "Launch Day"
+	$0.finishedMessage = "It’s here!\nThank you, everyone\nSee you at the party"
+}
 
 // The options sheet, filled from the last settings above.
 if let view = CountdownView(frame: NSRect(origin: .zero, size: size), isPreview: true),
    let sheet = view.configureSheet,
    let content = sheet.contentView {
 	sheet.layoutIfNeeded()
-	write(content, to: "6-options-sheet")
+	write(content, to: "7-options-sheet")
 }
 
 // Leave the snapshot tool's own settings at their defaults again.

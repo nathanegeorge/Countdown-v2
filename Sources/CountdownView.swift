@@ -15,10 +15,10 @@ final class CountdownView: ScreenSaverView {
 
 	// MARK: - Views
 
-	let titleLabel = Label()
+	let titleText = TextBlock()
 
 	/// Shows either the "set your date" hint or the finished message.
-	let messageLabel = Label()
+	let messageText = TextBlock()
 
 	let daysView = PlaceView(unit: "DAYS")
 	let hoursView = PlaceView(unit: "HOURS")
@@ -49,7 +49,7 @@ final class CountdownView: ScreenSaverView {
 	/// Widest the title and message may be, in points; longer text ends in "…". Set from the
 	/// screen width in `updateFonts`. A fixed number rather than a share of this view's width,
 	/// because Auto Layout would satisfy a share by making the view itself wider.
-	private lazy var textWidthCaps = [titleLabel, messageLabel].map { $0.widthAnchor.constraint(lessThanOrEqualToConstant: 10_000) }
+	private lazy var textWidthCaps = [titleText, messageText].map { $0.widthAnchor.constraint(lessThanOrEqualToConstant: 10_000) }
 
 	private lazy var configurationWindowController = ConfigurationWindowController()
 
@@ -66,9 +66,9 @@ final class CountdownView: ScreenSaverView {
 	/// When drifting started. Reset each time drift turns on, so it eases out from the center.
 	private var driftStart = Date()
 
-	/// The widest any line of text may be, as a share of the screen width. The rest is room
-	/// for the drift (up to 4% each way).
-	private let maxTextWidthFraction: CGFloat = 0.9
+	/// The widest and tallest everything may be, as a share of the screen. The rest is room
+	/// for the drift (up to 4% each way across and 5% up and down).
+	private let maxContentFraction: CGFloat = 0.9
 
 
 	// MARK: - Initializers
@@ -123,9 +123,9 @@ final class CountdownView: ScreenSaverView {
 
 	private func initialize() {
 		placeViews.forEach(placesView.addArrangedSubview)
-		contentView.addArrangedSubview(titleLabel)
+		contentView.addArrangedSubview(titleText)
 		contentView.addArrangedSubview(placesView)
-		contentView.addArrangedSubview(messageLabel)
+		contentView.addArrangedSubview(messageText)
 		addSubview(contentView)
 
 		let centerX = contentView.centerXAnchor.constraint(equalTo: centerXAnchor)
@@ -155,12 +155,12 @@ final class CountdownView: ScreenSaverView {
 		}
 
 		backgroundColor = NSColor(hex: settings.backgroundColorHex)
-		titleLabel.stringValue = settings.title
-		titleLabel.isHidden = settings.title.isEmpty
+		titleText.text = settings.title
+		titleText.isHidden = settings.title.isEmpty
 
 		let textColor = NSColor(hex: settings.textColorHex)
-		titleLabel.textColor = textColor.withAlphaComponent(0.8)
-		messageLabel.textColor = textColor
+		titleText.textColor = textColor.withAlphaComponent(0.8)
+		messageText.textColor = textColor
 		placeViews.forEach { $0.setColor(textColor) }
 		secondsView.isHidden = !settings.showSeconds
 
@@ -197,9 +197,9 @@ final class CountdownView: ScreenSaverView {
 
 		switch newDisplay {
 		case .needsDate:
-			messageLabel.stringValue = "Open Screen Saver Options to set your date."
+			messageText.text = "Open Screen Saver Options to set your date."
 		case .finished(let message):
-			messageLabel.stringValue = message
+			messageText.text = message
 		case .counting(let days, let hours, let minutes, let seconds):
 			daysView.setValue(days)
 			hoursView.setValue(hours)
@@ -210,7 +210,7 @@ final class CountdownView: ScreenSaverView {
 		let isCounting: Bool
 		if case .counting = newDisplay { isCounting = true } else { isCounting = false }
 		placesView.isHidden = !isCounting
-		messageLabel.isHidden = isCounting
+		messageText.isHidden = isCounting
 
 		// Re-measure when what is shown changes, or when the day count gains or loses a
 		// digit (999 → 1000), so everything still fits on screen.
@@ -234,14 +234,28 @@ final class CountdownView: ScreenSaverView {
 		centerYConstraint?.constant = y
 	}
 
-	/// Sizes all text relative to the screen.
+	/// Sizes all text relative to the screen. If a title or message with several lines makes
+	/// everything taller than the screen allows, shrinks it all by just enough to fit.
 	private func updateFonts() {
 		guard bounds.width > 0, bounds.height > 0 else { return }
 
+		let maxHeight = bounds.height * maxContentFraction
+		var scale: CGFloat = 1
+		// Font sizes are rounded to whole points, so a second or third pass may be needed.
+		for _ in 0..<4 {
+			applyFonts(scale: scale)
+			let height = contentView.fittingSize.height
+			if height <= maxHeight { return }
+			scale *= maxHeight / height
+		}
+	}
+
+	/// Sets every font for the screen size, times `scale`.
+	private func applyFonts(scale: CGFloat) {
 		// Sizes follow the screen width, except on very wide screens (wider than 2:1, such
 		// as 32:9 ultra-wides), where width-based text would be taller than the screen.
-		let width = min(bounds.width, bounds.height * 2)
-		let maxTextWidth = bounds.width * maxTextWidthFraction
+		let width = min(bounds.width, bounds.height * 2) * scale
+		let maxTextWidth = bounds.width * maxContentFraction
 		textWidthCaps.forEach { $0.constant = maxTextWidth }
 
 		// With seconds hidden there are only three columns, so they can be bigger.
@@ -252,27 +266,27 @@ final class CountdownView: ScreenSaverView {
 		// space left after drifting, shrink the whole row by just enough to fit.
 		let rowWidth = placesView.fittingSize.width
 		if rowWidth > maxTextWidth {
-			let scale = maxTextWidth / rowWidth
-			applyPlaceSizes(number: floor(numberSize * scale), unit: floor(width / 38 * scale), spacing: floor(width * 0.05 * scale))
+			let rowScale = maxTextWidth / rowWidth
+			applyPlaceSizes(number: floor(numberSize * rowScale), unit: floor(width / 38 * rowScale), spacing: floor(width * 0.05 * rowScale))
 		}
 
 		contentView.spacing = floor(width * 0.02)
-		titleLabel.font = fittingFont(for: titleLabel, size: width / 22, weight: .light, maxWidth: maxTextWidth)
+		titleText.font = fittingFont(for: titleText, size: width / 22, weight: .light, maxWidth: maxTextWidth)
 
 		let isFinished: Bool
 		if case .finished? = display { isFinished = true } else { isFinished = false }
-		messageLabel.font = fittingFont(for: messageLabel, size: width / (isFinished ? 14 : 30), weight: isFinished ? .ultraLight : .thin, maxWidth: maxTextWidth)
+		messageText.font = fittingFont(for: messageText, size: width / (isFinished ? 14 : 30), weight: isFinished ? .ultraLight : .thin, maxWidth: maxTextWidth)
 	}
 
-	/// The system font at `size`, shrunk (down to half) so the label's text fits in
-	/// `maxWidth`. Text still too long after that is cut off with "…".
-	private func fittingFont(for label: Label, size: CGFloat, weight: NSFont.Weight, maxWidth: CGFloat) -> NSFont {
+	/// The system font at `size`, shrunk (down to half) so every line of `block` fits in
+	/// `maxWidth`. A line still too long after that is cut off with "…".
+	private func fittingFont(for block: TextBlock, size: CGFloat, weight: NSFont.Weight, maxWidth: CGFloat) -> NSFont {
 		var pointSize = max(4, floor(size))
 		let smallest = max(4, floor(size / 2))
 		while true {
 			let font = NSFont.systemFont(ofSize: pointSize, weight: weight)
-			label.font = font
-			if label.intrinsicContentSize.width <= maxWidth || pointSize <= smallest {
+			block.font = font
+			if block.widestLineWidth <= maxWidth || pointSize <= smallest {
 				return font
 			}
 			pointSize = max(smallest, floor(pointSize * 0.95))

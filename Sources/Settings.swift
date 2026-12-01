@@ -11,10 +11,11 @@ struct Settings: Equatable {
 	/// The date to count to, in whole seconds. Nil until the user picks one.
 	var date: Date?
 
-	/// Shown above the numbers. Hidden when empty.
+	/// Shown above the numbers. Hidden when empty. May have line breaks.
 	var title = ""
 
 	/// Shown once the date has passed. When empty, the screen saver counts up instead.
+	/// May have line breaks.
 	var finishedMessage = ""
 
 	/// Six hex digits, such as "FFB000".

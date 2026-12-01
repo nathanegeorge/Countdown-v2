@@ -48,8 +48,8 @@ final class Preferences {
 			// Whole seconds only. The date picker keeps fractions of a second, which would
 			// hold 00 on screen for an extra second after the chosen time.
 			date: (defaults.object(forKey: Key.date) as? Double).map { Date(timeIntervalSince1970: floor($0)) },
-			title: Self.singleLine(defaults.string(forKey: Key.title) ?? ""),
-			finishedMessage: Self.singleLine(defaults.string(forKey: Key.finishedMessage) ?? ""),
+			title: Self.cleanLines(defaults.string(forKey: Key.title) ?? ""),
+			finishedMessage: Self.cleanLines(defaults.string(forKey: Key.finishedMessage) ?? ""),
 			// A color that isn't six hex digits reads as the default, which is also what the
 			// options sheet shows for it.
 			textColorHex: Palette.validHex(defaults.string(forKey: Key.textColor)) ?? fallback.textColorHex,
@@ -76,12 +76,17 @@ final class Preferences {
 		NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
 	}
 
-	/// The text on one line, trimmed. Text is only shrunk to fit the screen's width, so line
-	/// breaks (Option-Return in the options sheet) could push it off the top and bottom.
-	private static func singleLine(_ text: String) -> String {
-		return text.components(separatedBy: .newlines)
+	/// Most lines a title or finished message shows. Lines past this join the last one.
+	static let maxLines = 10
+
+	/// Each line trimmed, with blank lines dropped, and at most `maxLines` lines.
+	private static func cleanLines(_ text: String) -> String {
+		var lines = text.components(separatedBy: .newlines)
 			.map { $0.trimmingCharacters(in: .whitespaces) }
 			.filter { !$0.isEmpty }
-			.joined(separator: " ")
+		if lines.count > maxLines {
+			lines = lines.prefix(maxLines - 1) + [lines.dropFirst(maxLines - 1).joined(separator: " ")]
+		}
+		return lines.joined(separator: "\n")
 	}
 }
