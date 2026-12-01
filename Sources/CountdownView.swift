@@ -158,7 +158,7 @@ final class CountdownView: ScreenSaverView {
 
 	private func loadPreferences() {
 		date = preferences.date
-		finishedMessage = preferences.finishedMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+		finishedMessage = Self.singleLine(preferences.finishedMessage)
 		showSeconds = preferences.showSeconds
 		if preferences.drift && !drift {
 			driftStart = Date()
@@ -166,7 +166,7 @@ final class CountdownView: ScreenSaverView {
 		drift = preferences.drift
 		backgroundColor = NSColor(hex: preferences.backgroundColorHex)
 
-		let title = preferences.title.trimmingCharacters(in: .whitespacesAndNewlines)
+		let title = Self.singleLine(preferences.title)
 		titleLabel.stringValue = title
 		titleLabel.isHidden = title.isEmpty
 
@@ -189,6 +189,15 @@ final class CountdownView: ScreenSaverView {
 		dayDigits = 0
 		updateContent()
 		needsDisplay = true
+	}
+
+	/// The text on one line. Text is only shrunk to fit the screen's width, so line breaks
+	/// (Option-Return in the options sheet) could push it off the top and bottom.
+	private static func singleLine(_ text: String) -> String {
+		return text.components(separatedBy: .newlines)
+			.map { $0.trimmingCharacters(in: .whitespaces) }
+			.filter { !$0.isEmpty }
+			.joined(separator: " ")
 	}
 
 	@objc private func preferencesDidChange(_ notification: Notification) {
@@ -219,23 +228,24 @@ final class CountdownView: ScreenSaverView {
 
 		setMode(.counting)
 
-		// If the date has passed (and there is no finished message), count up from it.
-		var (start, end) = hasPassed ? (date, now) : (now, date)
+		// Real elapsed seconds, counting up from the date once it has passed (when there is
+		// no finished message). Not calendar days, which are 23 or 25 hours long when the
+		// clocks change and would put the countdown an hour off. Capped so a date thousands
+		// of years away can't overflow.
+		let interval = abs(date.timeIntervalSince(now))
+		var seconds = interval.isFinite ? Int(min(interval, 1e15)) : 0
 
 		// Without seconds, round a countdown up to the next whole minute. Otherwise the
 		// whole last minute would read 00 00 00, as if the countdown were already over.
 		if !showSeconds && !hasPassed {
-			let minutesLeft = ceil(date.timeIntervalSince(now) / 60)
-			start = date.addingTimeInterval(-minutesLeft * 60)
-			end = date
+			seconds = (seconds + 59) / 60 * 60
 		}
 
-		let components = Calendar.current.dateComponents([.day, .hour, .minute, .second], from: start, to: end)
-		let days = abs(components.day ?? 0)
+		let days = seconds / 86_400
 		daysView.setValue(days)
-		hoursView.setValue(abs(components.hour ?? 0))
-		minutesView.setValue(abs(components.minute ?? 0))
-		secondsView.setValue(abs(components.second ?? 0))
+		hoursView.setValue(seconds % 86_400 / 3_600)
+		minutesView.setValue(seconds % 3_600 / 60)
+		secondsView.setValue(seconds % 60)
 
 		let digits = max(2, String(days).count)
 		if digits != dayDigits {
