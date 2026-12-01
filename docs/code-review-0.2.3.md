@@ -1,6 +1,6 @@
 # Code review and bug fixes for 0.2.3
 
-This review covered all of the Countdown 0.2.2 code. It found six confirmed bugs, and all six are fixed in [0.2.3](https://github.com/nathanegeorge/Countdown-v2/releases/tag/v0.2.3). One suspected bug couldn't be reproduced, so it was left alone.
+This review covered all of the Countdown 0.2.2 code. It found six confirmed bugs, and all six are fixed in [0.2.3](../../../releases/tag/v0.2.3). One suspected bug couldn't be reproduced, so it was left alone.
 
 ## How the bugs were found
 
