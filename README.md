@@ -6,7 +6,7 @@ This is a 2026 port of [soffes/Countdown](https://github.com/soffes/Countdown) 0
 
 ## Installation
 
-**[Download the latest release](https://github.com/nathanegeorge/Countdown-v2/releases/latest).** Unzip it and double-click `Countdown.saver`. Then pick **Countdown** in System Settings › Screen Saver and click **Options…** to set your date.
+**[Download the latest release](https://github.com/ngeorgeselah/Countdown-v2/releases/latest).** Unzip it and double-click `Countdown.saver`. Then pick **Countdown** in System Settings › Screen Saver and click **Options…** to set your date.
 
 The screen saver isn't signed with an Apple Developer ID, so the first time you open it macOS says it can't verify the developer. To install it anyway:
 
