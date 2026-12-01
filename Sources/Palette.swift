@@ -34,6 +34,13 @@ enum Palette {
 		Option(name: "Plum", hex: "2A1030"),
 		Option(name: "Oxblood", hex: "2E0A0A")
 	]
+
+	/// `hex` without a leading "#", if it is exactly six hex digits such as "FFB000".
+	static func validHex(_ hex: String?) -> String? {
+		guard var hex else { return nil }
+		if hex.hasPrefix("#") { hex.removeFirst() }
+		return hex.count == 6 && hex.allSatisfy(\.isHexDigit) ? hex : nil
+	}
 }
 
 extension NSColor {

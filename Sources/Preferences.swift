@@ -63,13 +63,15 @@ final class Preferences {
 		set { defaults.set(newValue, forKey: Key.finishedMessage) }
 	}
 
+	/// A saved color that isn't six hex digits reads as the default, so the screen saver
+	/// draws the same color the options sheet shows.
 	var textColorHex: String {
-		get { defaults.string(forKey: Key.textColor) ?? Palette.text[0].hex }
+		get { Palette.validHex(defaults.string(forKey: Key.textColor)) ?? Palette.text[0].hex }
 		set { defaults.set(newValue, forKey: Key.textColor) }
 	}
 
 	var backgroundColorHex: String {
-		get { defaults.string(forKey: Key.backgroundColor) ?? Palette.background[0].hex }
+		get { Palette.validHex(defaults.string(forKey: Key.backgroundColor)) ?? Palette.background[0].hex }
 		set { defaults.set(newValue, forKey: Key.backgroundColor) }
 	}
 
