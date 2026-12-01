@@ -29,8 +29,6 @@ If you're upgrading from 0.1.0, remove the old version from `~/Library/Screen Sa
 - Turning on drift in Options no longer makes the preview jump.
 - The finished message now appears at the exact second you picked, not one second later.
 
-The [code review report](docs/code-review-0.2.3.md) describes each bug, its cause and how the fix was verified.
-
 ## What's new in 0.2.2
 
 - Countdowns of 1,000 days or more no longer cut off the seconds. The numbers shrink just enough to fit the screen.
